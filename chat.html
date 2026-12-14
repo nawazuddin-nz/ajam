@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WhatsApp Chat Viewer</title>
+<meta name="claude:search" content="A WhatsApp chat export viewer. Upload an exported .txt chat and read it in a WhatsApp-style interface with green and white bubbles, with search for any word and a jump-to-date-and-time control. Works in the browser, chat stays on your device. Light and dark look.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--hd:#008069;--hdt:#fff;--bg:#efeae2;--in:#fff;--out:#d9fdd3;--tx:#111b21;--mut:#667781;--chip:#fff;--panel:#f0f2f5;--mark:#ffe58a;--cur:#ffd54a;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--hd:#202c33;--bg:#0b141a;--in:#202c33;--out:#005c4b;--tx:#e9edef;--mut:#8696a0;--chip:#182229;--panel:#111b21;--mark:#7a6a1a;--cur:#b08d00;color-scheme:dark}}
+:root[data-theme="dark"]{--hd:#202c33;--bg:#0b141a;--in:#202c33;--out:#005c4b;--tx:#e9edef;--mut:#8696a0;--chip:#182229;--panel:#111b21;--mark:#7a6a1a;--cur:#b08d00;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+#up{height:100%;display:flex;align-items:center;justify-content:center;padding:16px}
+#drop{background:var(--in);border:2px dashed var(--hd);border-radius:16px;padding:40px 28px;max-width:420px;width:100%;text-align:center}
+#drop h1{margin:0 0 6px;font-size:22px}
+#drop p{margin:6px 0 20px;color:var(--mut)}
+#drop.on{background:var(--out)}
+.pick{background:#00a884;color:#fff;border-radius:24px;padding:11px 26px;font-weight:600;display:inline-block}
+#err{color:#d93025;margin-top:14px;min-height:1em}
+#app{height:100%;display:none;flex-direction:column}
+#hd{background:var(--hd);color:var(--hdt,#fff);display:flex;align-items:center;gap:10px;padding:8px 10px;color:#fff}
+#av{width:40px;height:40px;border-radius:50%;background:#6b7c85;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;flex:none}
+#ti{flex:1;min-width:0}
+#ti b{display:block;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ti small{opacity:.8;font-size:12px}
+.ib{width:36px;height:36px;border-radius:50%;font-size:18px;color:#fff;flex:none}
+.ib:hover{background:rgba(255,255,255,.15)}
+.bar{display:none;align-items:center;gap:8px;background:var(--panel);padding:8px 10px;border-bottom:1px solid rgba(128,128,128,.25)}
+.bar.show{display:flex}
+.bar input{flex:1;min-width:0;border:0;border-radius:20px;padding:9px 14px;background:var(--in);color:var(--tx);font:inherit;outline:0}
+.bar .go{background:#00a884;color:#fff;border-radius:18px;padding:8px 16px;font-weight:600}
+#cnt{font-size:13px;color:var(--mut);min-width:48px;text-align:center}
+.bar .nb{width:32px;height:32px;border-radius:50%;color:var(--tx)}
+.bar .nb:hover{background:rgba(128,128,128,.2)}
+#chat{flex:1;overflow-y:auto;overflow-anchor:none;padding:10px 6%;background:var(--bg);position:relative}
+.chip{text-align:center;margin:12px 0 8px}
+.chip span{background:var(--chip);color:var(--mut);font-size:12.5px;padding:5px 12px;border-radius:8px;box-shadow:0 1px 1px rgba(0,0,0,.1)}
+.r{display:flex;margin:2px 0}
+.r.o{justify-content:flex-end}
+.b{max-width:min(75%,640px);padding:6px 9px 6px;border-radius:9px;background:var(--in);box-shadow:0 1px 1px rgba(0,0,0,.13);white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere}
+.r.o .b{background:var(--out)}
+.b i{color:var(--mut)}
+.tm{float:right;font-size:11px;color:var(--mut);margin:7px 0 -3px 12px}
+mark{background:var(--mark);color:inherit;border-radius:3px;padding:0 1px}
+.cur .b{outline:2px solid var(--cur)}
+#fab{position:absolute;right:14px;bottom:14px;width:42px;height:42px;border-radius:50%;background:var(--in);color:var(--mut);box-shadow:0 2px 6px rgba(0,0,0,.3);font-size:18px;display:none;z-index:2}
+#wrap{flex:1;position:relative;min-height:0;display:flex}
+@media(max-width:600px){#chat{padding:10px 8px}.b{max-width:85%}}
+</style>
+</head>
+<body>
+
+<div id="up">
+  <label id="drop">
+    <h1>WhatsApp Chat Viewer</h1>
+    <p>Exported chat (.txt) yahan daalo. File sirf tumhare browser mein khulti hai, kahin upload nahi hoti.</p>
+    <span class="pick">Choose chat file</span>
+    <input id="file" type="file" accept=".txt,text/plain" hidden>
+    <div id="err"></div>
+  </label>
+</div>
+
+<div id="app">
+  <div id="hd">
+    <div id="av"></div>
+    <div id="ti"><b id="nm"></b><small id="sub"></small></div>
+    <button class="ib" id="bs" title="Search">&#128269;</button>
+    <button class="ib" id="bd" title="Go to date">&#128197;</button>
+    <button class="ib" id="bw" title="Swap sides">&#8644;</button>
+    <button class="ib" id="bn" title="Open another file">&#8679;</button>
+  </div>
+  <div class="bar" id="sb">
+    <input id="si" placeholder="Search word or phrase" autocomplete="off">
+    <span id="cnt"></span>
+    <button class="nb" id="pv" title="Older match">&#9650;</button>
+    <button class="nb" id="nx" title="Newer match">&#9660;</button>
+    <button class="nb" id="sx" title="Close">&#10005;</button>
+  </div>
+  <div class="bar" id="db">
+    <input id="di" type="datetime-local">
+    <button class="go" id="dg">Go</button>
+    <button class="nb" id="dx" title="Close">&#10005;</button>
+  </div>
+  <div id="wrap">
+    <div id="chat" style="flex:1"></div>
+    <button id="fab" title="Latest">&#9660;</button>
+  </div>
+</div>
+
+<script>
+var $=function(s){return document.querySelector(s)};
+var M=[],me='',other='',win={a:0,b:0},q='',hits=[],ci=-1,busy=false;
+var ch=$('#chat');
+function esc(s){return s.replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
+function escRe(s){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
+
+function parse(txt,fname){
+  txt=txt.replace(/^\uFEFF/,'').replace(/[\u202f\u00a0]/g,' ').replace(/[\u200e\u200f]/g,'');
+  var rx=/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{2,4}),? (\d{1,2}):(\d{2})(?::\d{2})? ?([AaPp]\.?[Mm]\.?)? - (.*)$/;
+  var rows=[],last=null,lines=txt.split('\n');
+  for(var k=0;k<lines.length;k++){
+    var l=lines[k].replace(/\r$/,''),m=rx.exec(l);
+    if(m){last={m:m,t:m[7]};rows.push(last)}else if(last){last.t+='\n'+l}
+  }
+  var dmy=rows.some(function(r){return +r.m[1]>12});
+  var out=[],seen=[];
+  rows.forEach(function(r){
+    var i=r.t.indexOf(': ');
+    if(i<1||i>50||r.t.slice(0,i).indexOf('\n')>-1)return;
+    var m=r.m,a=+m[1],b=+m[2],y=+m[3];if(y<100)y+=2000;
+    var d=dmy?a:b,mo=dmy?b:a,h=+m[4];
+    if(m[6]){h=h%12+(m[6][0].toLowerCase()==='p'?12:0)}
+    var s=r.t.slice(0,i);if(seen.indexOf(s)<0)seen.push(s);
+    out.push({s:s,x:r.t.slice(i+2).replace(/\s+$/,''),ts:new Date(y,mo-1,d,h,+m[5]).getTime()});
+  });
+  M=out;
+  var fm=/Chat[ _]with[ _](.+?)(?:\s?\(\d+\))?\.txt$/i.exec(fname||''),nm=fm?fm[1].replace(/_/g,' '):'';
+  if(nm&&seen.indexOf(nm)>-1){other=nm;me=seen.filter(function(x){return x!==nm})[0]||nm}
+  else{me=seen[0]||'';other=seen[1]||seen[0]||''}
+  if(!nm)nm=seen.join(', ');
+  $('#nm').textContent=nm||'Chat';
+  $('#av').textContent=(nm||'?').charAt(0).toUpperCase();
+}
+
+function pad(n){return n<10?'0'+n:''+n}
+function tf(ts){var d=new Date(ts),h=d.getHours();return ((h%12)||12)+':'+pad(d.getMinutes())+' '+(h<12?'AM':'PM')}
+function dfmt(ts){return new Date(ts).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}
+function dk(ts){return new Date(ts).toDateString()}
+function hl(t){
+  if(!q)return esc(t);
+  return t.split(new RegExp('('+escRe(q)+')','gi')).map(function(p,i){return i%2?'<mark>'+esc(p)+'</mark>':esc(p)}).join('');
+}
+function row(i){
+  var m=M[i],p=M[i-1],h='';
+  if(!p||dk(p.ts)!==dk(m.ts))h+='<div class="chip"><span>'+dfmt(m.ts)+'</span></div>';
+  var t=m.x,body;
+  if(t==='<Media omitted>')body='<i>&#128206; Media omitted</i>';
+  else if(/^(This message was deleted|You deleted this message)$/.test(t))body='<i>&#128683; '+esc(t)+'</i>';
+  else body=hl(t);
+  return h+'<div class="r '+(m.s===me?'o':'i')+'" id="m'+i+'"><div class="b">'+body+'<span class="tm">'+tf(m.ts)+'</span></div></div>';
+}
+function range(a,b){var h='';for(var i=a;i<b;i++)h+=row(i);return h}
+function draw(a,b){win={a:a,b:b};ch.innerHTML=range(a,b)}
+
+function onScroll(){
+  if(busy)return;
+  var fromBottom=ch.scrollHeight-ch.scrollTop-ch.clientHeight;
+  if(ch.scrollTop<400&&win.a>0){
+    var a=Math.max(0,win.a-150),h0=ch.scrollHeight,t0=ch.scrollTop;
+    ch.insertAdjacentHTML('afterbegin',range(a,win.a));win.a=a;
+    ch.scrollTop=t0+ch.scrollHeight-h0;
+  }else if(fromBottom<400&&win.b<M.length){
+    var b=Math.min(M.length,win.b+150);
+    ch.insertAdjacentHTML('beforeend',range(win.b,b));win.b=b;
+  }
+  $('#fab').style.display=(fromBottom>600||win.b<M.length)?'block':'none';
+}
+ch.addEventListener('scroll',onScroll);
+
+function go(i,force,keep){
+  busy=true;
+  if(force||i<win.a||i>=win.b)draw(Math.max(0,i-100),Math.min(M.length,i+100));
+  document.querySelectorAll('.cur').forEach(function(x){x.classList.remove('cur')});
+  var e=$('#m'+i);e.classList.add('cur');e.scrollIntoView({block:'center'});
+  if(!keep)setTimeout(function(){e.classList.remove('cur')},2000);
+  setTimeout(function(){busy=false;onScroll()},80);
+}
+function toBottom(){busy=true;draw(Math.max(0,M.length-150),M.length);ch.scrollTop=ch.scrollHeight;setTimeout(function(){busy=false;onScroll()},80)}
+
+/* search */
+var tmr;
+function doSearch(){
+  q=$('#si').value.trim();hits=[];ci=-1;
+  if(q){var ql=q.toLowerCase();for(var i=0;i<M.length;i++)if(M[i].x.toLowerCase().indexOf(ql)>-1)hits.push(i)}
+  if(hits.length){ci=hits.length-1;$('#cnt').textContent=(ci+1)+'/'+hits.length;go(hits[ci],true,true)}
+  else{$('#cnt').textContent=q?'0':'';var st=ch.scrollTop;draw(win.a,win.b);ch.scrollTop=st}
+}
+function nav(d){
+  if(!hits.length)return;
+  ci=(ci+d+hits.length)%hits.length;
+  $('#cnt').textContent=(ci+1)+'/'+hits.length;
+  go(hits[ci],false,true);
+}
+function closeSearch(){$('#sb').classList.remove('show');$('#si').value='';if(q){doSearch()}}
+$('#si').addEventListener('input',function(){clearTimeout(tmr);tmr=setTimeout(doSearch,250)});
+$('#si').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();clearTimeout(tmr);if(!hits.length||$('#si').value.trim()!==q)doSearch();else nav(e.shiftKey?1:-1)}});
+$('#pv').onclick=function(){nav(-1)};
+$('#nx').onclick=function(){nav(1)};
+$('#sx').onclick=closeSearch;
+$('#bs').onclick=function(){$('#db').classList.remove('show');$('#sb').classList.add('show');$('#si').focus()};
+document.addEventListener('keydown',function(e){
+  if((e.ctrlKey||e.metaKey)&&e.key==='f'&&M.length){e.preventDefault();$('#bs').click()}
+  if(e.key==='Escape'){closeSearch();$('#db').classList.remove('show')}
+});
+
+/* date jump */
+function loc(ts){var d=new Date(ts);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())}
+function dateGo(){
+  var v=$('#di').value;if(!v)return;
+  var t=new Date(v).getTime(),lo=0,hi=M.length-1;
+  while(lo<hi){var mid=(lo+hi)>>1;if(M[mid].ts<t)lo=mid+1;else hi=mid}
+  go(lo,false,false);
+}
+$('#bd').onclick=function(){$('#sb').classList.remove('show');$('#db').classList.add('show')};
+$('#dg').onclick=dateGo;
+$('#di').addEventListener('change',dateGo);
+$('#dx').onclick=function(){$('#db').classList.remove('show')};
+
+/* misc buttons */
+$('#fab').onclick=toBottom;
+$('#bw').onclick=function(){var t=me;me=other;other=t;var st=ch.scrollTop;draw(win.a,win.b);ch.scrollTop=st};
+$('#bn').onclick=function(){$('#app').style.display='none';$('#up').style.display='flex';$('#file').value='';M=[]};
+
+/* load */
+function load(f){
+  if(!f)return;
+  $('#err').textContent='';
+  f.text().then(function(t){
+    parse(t,f.name);
+    if(!M.length){$('#err').textContent='Is file mein koi chat messages nahi mile. WhatsApp se exported .txt hi daalo.';return}
+    q='';hits=[];$('#si').value='';$('#cnt').textContent='';
+    $('#up').style.display='none';$('#app').style.display='flex';
+    $('#sb').classList.remove('show');$('#db').classList.remove('show');
+    $('#sub').textContent=M.length.toLocaleString()+' messages';
+    $('#di').min=loc(M[0].ts);$('#di').max=loc(M[M.length-1].ts);$('#di').value=loc(M[M.length-1].ts);
+    toBottom();
+  }).catch(function(){$('#err').textContent='File read nahi ho payi.'});
+}
+$('#file').addEventListener('change',function(e){load(e.target.files[0])});
+var dz=$('#drop');
+['dragover','dragenter'].forEach(function(n){dz.addEventListener(n,function(e){e.preventDefault();dz.classList.add('on')})});
+['dragleave','drop'].forEach(function(n){dz.addEventListener(n,function(e){e.preventDefault();dz.classList.remove('on')})});
+dz.addEventListener('drop',function(e){load(e.dataTransfer.files[0])});
+</script>
+</body>
+</html>
